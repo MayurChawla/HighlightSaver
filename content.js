@@ -41,6 +41,7 @@
     #${POPUP_ID}.hs-visible {
       opacity: 1;
       visibility: visible;
+      pointer-events: auto;
     }
   `;
     document.documentElement.appendChild(style);
@@ -55,15 +56,21 @@
         document.documentElement.appendChild(popup);
     }
 
-    popup.addEventListener("mousedown", (e) => {
-        e.preventDefault();
-    });
+    // Do not call preventDefault() on mousedown — that can block the button's click in Chrome.
 
-    popup.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const text = pendingHighlightText;
-        if (!text) return;
+    popup.addEventListener(
+        "click",
+        (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            console.log("[HighlightSaver] Highlight Text clicked", {
+                hasPendingText: Boolean(pendingHighlightText),
+                preview: pendingHighlightText ? pendingHighlightText.slice(0, 80) : "",
+            });
+
+            const text = pendingHighlightText;
+            if (!text) return;
 
         const entry = {
             id: typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
@@ -81,7 +88,9 @@
                 if (sel) sel.removeAllRanges();
             });
         });
-    });
+        },
+        true
+    );
 
     function hidePopup() {
         pendingHighlightText = "";
