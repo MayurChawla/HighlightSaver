@@ -1,6 +1,9 @@
 const LIST_ID = "highlights-list";
 const STORAGE_KEY = "highlights";
-const APIKEY_KEY = "openai_api_key";
+const APIKEY_KEY = "gemini_api_key";
+
+/** Gemini model id (see https://ai.google.dev/gemini-api/docs/models ) */
+const GEMINI_MODEL = "gemini-3.0-flash";
 
 // Format timestamp to readable date
 function formatTime(ts) {
@@ -229,10 +232,18 @@ function hideSummaryModal() {
   document.getElementById("summary-modal").classList.add("hidden");
 }
 
-// Summarize highlight using OpenAI
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Summarize highlight using Google Gemini
 async function summarizeHighlight(text, btn) {
   const apiKey = await getApiKey();
-  
+
   if (!apiKey) {
     showApiKeyModal();
     return;
@@ -248,45 +259,65 @@ async function summarizeHighlight(text, btn) {
 
   showSummaryModal();
 
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    GEMINI_MODEL
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiKey}`
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "gpt-3.5-turbo",
-        messages: [
-          {
-            role: "system",
-            content: "You are a helpful assistant that provides concise summaries. Summarize the following text in 2-3 sentences, capturing the key points."
-          },
+        systemInstruction: {
+          parts: [
+            {
+              text: "You are a helpful assistant that provides concise summaries. Summarize the user's text in 2-3 sentences, capturing the key points.",
+            },
+          ],
+        },
+        contents: [
           {
             role: "user",
-            content: text
-          }
+            parts: [{ text }],
+          },
         ],
-        max_tokens: 150,
-        temperature: 0.7
-      })
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 512,
+        },
+      }),
     });
 
+    const data = await response.json();
+
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error?.message || "API request failed");
+      const msg = data.error?.message || "API request failed";
+      throw new Error(msg);
     }
 
-    const data = await response.json();
-    const summary = data.choices[0]?.message?.content || "No summary generated.";
-    
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    const summary = parts
+      .map((p) => p.text)
+      .filter(Boolean)
+      .join("")
+      .trim();
+
+    if (!summary) {
+      const block = data.promptFeedback?.blockReason;
+      throw new Error(
+        block
+          ? `Response blocked (${block}). Try different text or check API settings.`
+          : "No summary returned. Try again or pick a different model in the extension code."
+      );
+    }
+
     document.getElementById("summary-content").innerHTML = `
-      <p class="summary-text">${summary}</p>
+      <p class="summary-text">${escapeHtml(summary)}</p>
     `;
   } catch (err) {
     document.getElementById("summary-content").innerHTML = `
       <div class="error-message">
-        <strong>Error:</strong> ${err.message}
+        <strong>Error:</strong> ${escapeHtml(err.message)}
       </div>
     `;
   } finally {
