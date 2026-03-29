@@ -1,0 +1,97 @@
+/* Highlight Saver - Content Script Styles */
+
+#highlight-saver-popup {
+  position: absolute;
+  z-index: 2147483647;
+  font-family: 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif;
+  animation: highlightPopupFadeIn 0.15s ease-out;
+}
+
+@keyframes highlightPopupFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#highlight-saver-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  color: #fff;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 
+    0 4px 12px rgba(102, 126, 234, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+#highlight-saver-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 
+    0 6px 16px rgba(102, 126, 234, 0.5),
+    0 4px 8px rgba(0, 0, 0, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+#highlight-saver-btn:active {
+  transform: translateY(0);
+  box-shadow: 
+    0 2px 8px rgba(102, 126, 234, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+#highlight-saver-btn:disabled {
+  cursor: default;
+  transform: none;
+}
+
+#highlight-saver-btn.saved {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  box-shadow: 
+    0 4px 12px rgba(16, 185, 129, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+#highlight-saver-btn svg {
+  flex-shrink: 0;
+}
+
+#highlight-saver-btn svg.spinning {
+  animation: highlightSpinAnimation 0.8s linear infinite;
+}
+
+@keyframes highlightSpinAnimation {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Arrow/pointer below the popup */
+#highlight-saver-popup::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-top: 8px solid #764ba2;
+}
