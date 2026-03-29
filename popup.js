@@ -3,8 +3,22 @@ const STORAGE_KEY = "highlights";
 const APIKEY_KEY = "gemini_api_key";
 const MODEL_STORAGE_KEY = "gemini_model_id";
 
-/** Used until you pick a model from “List models” (must match ListModels for your key). */
-const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+/**
+ * Default model for new installs — aligns with Gemini API free (unpaid) tier Flash lineup
+ * (late March 2026): prefer Flash / Flash-Lite, not Pro. Use “List models” for exact ids.
+ * Typical free-tier options: gemini-3-flash, gemini-3.1-flash-lite, gemini-2.5-flash,
+ * gemini-2.5-flash-lite.
+ */
+const DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview";
+
+/**
+ * Stored ids that are outdated or off free-tier defaults; rewritten once to the replacement.
+ */
+const DEPRECATED_GEMINI_MODEL_IDS = {
+  "gemini-3-pro-preview": "gemini-3.1-pro-preview",
+  "gemini-3.0-pro-preview": "gemini-3.1-pro-preview",
+  "gemini-2.0-flash": "gemini-3-flash-preview",
+};
 
 const GEMINI_LIST_MODELS_BASE =
   "https://generativelanguage.googleapis.com/v1beta/models";
@@ -214,11 +228,22 @@ function saveGeminiModelId(modelId) {
   chrome.storage.local.set({ [MODEL_STORAGE_KEY]: modelId });
 }
 
+function resolveGeminiModelId(raw) {
+  const id = String(raw || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
+  return DEPRECATED_GEMINI_MODEL_IDS[id] || id;
+}
+
 function getGeminiModelId() {
   return new Promise((resolve) => {
     chrome.storage.local.get({ [MODEL_STORAGE_KEY]: DEFAULT_GEMINI_MODEL }, (data) => {
-      const id = (data[MODEL_STORAGE_KEY] || DEFAULT_GEMINI_MODEL).trim();
-      resolve(id || DEFAULT_GEMINI_MODEL);
+      const stored = data[MODEL_STORAGE_KEY];
+      const resolved = resolveGeminiModelId(stored);
+      const storedNorm = stored == null ? null : String(stored).trim();
+      if (storedNorm != null && storedNorm !== resolved) {
+        chrome.storage.local.set({ [MODEL_STORAGE_KEY]: resolved }, () => resolve(resolved));
+        return;
+      }
+      resolve(resolved);
     });
   });
 }
@@ -267,8 +292,14 @@ function showApiKeyModal() {
     { [APIKEY_KEY]: "", [MODEL_STORAGE_KEY]: DEFAULT_GEMINI_MODEL },
     (data) => {
       document.getElementById("apikey-input").value = data[APIKEY_KEY] || "";
-      document.getElementById("gemini-model-input").value =
-        data[MODEL_STORAGE_KEY] || DEFAULT_GEMINI_MODEL;
+      const storedModel = data[MODEL_STORAGE_KEY];
+      const resolved = resolveGeminiModelId(storedModel);
+      const storedNorm =
+        storedModel == null ? null : String(storedModel).trim();
+      if (storedNorm != null && storedNorm !== resolved) {
+        saveGeminiModelId(resolved);
+      }
+      document.getElementById("gemini-model-input").value = resolved;
       const status = document.getElementById("models-list-status");
       if (status) status.textContent = "";
     }
