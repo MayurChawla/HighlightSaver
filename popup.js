@@ -1,61 +1,343 @@
 const LIST_ID = "highlights-list";
 const STORAGE_KEY = "highlights";
+const APIKEY_KEY = "openai_api_key";
 
+// Format timestamp to readable date
 function formatTime(ts) {
   try {
-    return new Date(ts).toLocaleString();
+    const date = new Date(ts);
+    const now = new Date();
+    const diffMs = now - date;
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return "Just now";
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: date.getFullYear() !== now.getFullYear() ? "numeric" : undefined
+    });
   } catch {
     return "";
   }
 }
 
+// Update stats bar
+function updateStats(count) {
+  const statsEl = document.getElementById("highlight-count");
+  const clearBtn = document.getElementById("clear-all-btn");
+  
+  statsEl.textContent = `${count} highlight${count !== 1 ? "s" : ""}`;
+  clearBtn.disabled = count === 0;
+}
+
+// Render highlights list
 function renderList(highlights) {
   const list = document.getElementById(LIST_ID);
   list.innerHTML = "";
 
   if (!highlights || highlights.length === 0) {
+    updateStats(0);
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = "No highlights yet. Select text on a page and click Highlight Text.";
+    li.innerHTML = `
+      <svg class="empty-icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"/>
+        <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>
+      </svg>
+      <span>No highlights yet</span><br/>
+      <small style="font-style: normal; opacity: 0.7;">Select text on any page to save it here</small>
+    `;
     list.appendChild(li);
     return;
   }
 
-  highlights.forEach((item) => {
-    const li = document.createElement("li");
+  updateStats(highlights.length);
 
+  // Sort by most recent first
+  const sorted = [...highlights].sort((a, b) => b.savedAt - a.savedAt);
+
+  sorted.forEach((item, index) => {
+    const li = document.createElement("li");
+    li.dataset.id = item.id;
+
+    // Highlight text
     const pText = document.createElement("p");
     pText.className = "highlight-text";
     pText.textContent = item.text ?? "";
 
-    const meta = document.createElement("p");
+    // Meta info
+    const meta = document.createElement("div");
     meta.className = "highlight-meta";
 
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = item.pageTitle || item.pageUrl || "—";
-    title.title = item.pageUrl || "";
+    title.textContent = item.pageTitle || "Untitled page";
+    title.title = item.pageTitle || "";
+
+    const urlLink = document.createElement("a");
+    urlLink.className = "url";
+    urlLink.href = item.pageUrl || "#";
+    urlLink.textContent = item.pageUrl || "";
+    urlLink.target = "_blank";
+    urlLink.rel = "noopener noreferrer";
 
     const time = document.createElement("time");
     time.dateTime = new Date(item.savedAt).toISOString();
     time.textContent = formatTime(item.savedAt);
 
     meta.appendChild(title);
+    if (item.pageUrl) meta.appendChild(urlLink);
     meta.appendChild(time);
+
+    // Action buttons
+    const actions = document.createElement("div");
+    actions.className = "highlight-actions";
+
+    // Copy button
+    const copyBtn = document.createElement("button");
+    copyBtn.className = "btn-action btn-copy";
+    copyBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+      </svg>
+      Copy
+    `;
+    copyBtn.onclick = () => copyHighlight(item.text, copyBtn);
+
+    // Summarize button
+    const summarizeBtn = document.createElement("button");
+    summarizeBtn.className = "btn-action btn-summarize";
+    summarizeBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v18"/>
+        <rect width="18" height="18" x="3" y="3" rx="2"/>
+        <path d="M3 12h18"/>
+      </svg>
+      Summarize
+    `;
+    summarizeBtn.onclick = () => summarizeHighlight(item.text, summarizeBtn);
+
+    // Delete button
+    const deleteBtn = document.createElement("button");
+    deleteBtn.className = "btn-action btn-delete";
+    deleteBtn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"/>
+        <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+        <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+      </svg>
+      Delete
+    `;
+    deleteBtn.onclick = () => deleteHighlight(item.id);
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(summarizeBtn);
+    actions.appendChild(deleteBtn);
+
     li.appendChild(pText);
     li.appendChild(meta);
+    li.appendChild(actions);
     list.appendChild(li);
   });
 }
 
+// Copy highlight text
+async function copyHighlight(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.classList.add("copied");
+    btn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6 9 17l-5-5"/>
+      </svg>
+      Copied!
+    `;
+    setTimeout(() => {
+      btn.classList.remove("copied");
+      btn.innerHTML = `
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+        </svg>
+        Copy
+      `;
+    }, 2000);
+  } catch (err) {
+    console.error("Failed to copy:", err);
+  }
+}
+
+// Delete a highlight
+function deleteHighlight(id) {
+  chrome.storage.local.get({ [STORAGE_KEY]: [] }, (data) => {
+    const highlights = data[STORAGE_KEY].filter((h) => h.id !== id);
+    chrome.storage.local.set({ [STORAGE_KEY]: highlights });
+  });
+}
+
+// Clear all highlights
+function clearAllHighlights() {
+  if (confirm("Are you sure you want to delete all highlights?")) {
+    chrome.storage.local.set({ [STORAGE_KEY]: [] });
+  }
+}
+
+// Get API key
+async function getApiKey() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get({ [APIKEY_KEY]: "" }, (data) => {
+      resolve(data[APIKEY_KEY]);
+    });
+  });
+}
+
+// Save API key
+function saveApiKey(key) {
+  chrome.storage.local.set({ [APIKEY_KEY]: key });
+}
+
+// Show API key modal
+function showApiKeyModal() {
+  document.getElementById("apikey-modal").classList.remove("hidden");
+}
+
+// Hide API key modal
+function hideApiKeyModal() {
+  document.getElementById("apikey-modal").classList.add("hidden");
+}
+
+// Show summary modal
+function showSummaryModal() {
+  const modal = document.getElementById("summary-modal");
+  const content = document.getElementById("summary-content");
+  content.innerHTML = `
+    <div class="loading-spinner"></div>
+    <p style="text-align: center;">Generating summary...</p>
+  `;
+  modal.classList.remove("hidden");
+}
+
+// Hide summary modal
+function hideSummaryModal() {
+  document.getElementById("summary-modal").classList.add("hidden");
+}
+
+// Summarize highlight using OpenAI
+async function summarizeHighlight(text, btn) {
+  const apiKey = await getApiKey();
+  
+  if (!apiKey) {
+    showApiKeyModal();
+    return;
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = `
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="spinning">
+      <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+    </svg>
+    Loading...
+  `;
+
+  showSummaryModal();
+
+  try {
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "gpt-3.5-turbo",
+        messages: [
+          {
+            role: "system",
+            content: "You are a helpful assistant that provides concise summaries. Summarize the following text in 2-3 sentences, capturing the key points."
+          },
+          {
+            role: "user",
+            content: text
+          }
+        ],
+        max_tokens: 150,
+        temperature: 0.7
+      })
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error?.message || "API request failed");
+    }
+
+    const data = await response.json();
+    const summary = data.choices[0]?.message?.content || "No summary generated.";
+    
+    document.getElementById("summary-content").innerHTML = `
+      <p class="summary-text">${summary}</p>
+    `;
+  } catch (err) {
+    document.getElementById("summary-content").innerHTML = `
+      <div class="error-message">
+        <strong>Error:</strong> ${err.message}
+      </div>
+    `;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v18"/>
+        <rect width="18" height="18" x="3" y="3" rx="2"/>
+        <path d="M3 12h18"/>
+      </svg>
+      Summarize
+    `;
+  }
+}
+
+// Load highlights from storage
 function load() {
   chrome.storage.local.get({ [STORAGE_KEY]: [] }, (data) => {
     renderList(data[STORAGE_KEY]);
   });
 }
 
-load();
+// Initialize
+document.addEventListener("DOMContentLoaded", () => {
+  load();
 
+  // Clear all button
+  document.getElementById("clear-all-btn").onclick = clearAllHighlights;
+
+  // Modal close buttons
+  document.getElementById("close-modal").onclick = hideSummaryModal;
+  document.getElementById("close-apikey-modal").onclick = hideApiKeyModal;
+
+  // Click backdrop to close modals
+  document.querySelectorAll(".modal-backdrop").forEach((backdrop) => {
+    backdrop.onclick = (e) => {
+      e.target.closest(".modal").classList.add("hidden");
+    };
+  });
+
+  // Save API key
+  document.getElementById("save-apikey-btn").onclick = () => {
+    const key = document.getElementById("apikey-input").value.trim();
+    if (key) {
+      saveApiKey(key);
+      hideApiKeyModal();
+    }
+  };
+});
+
+// Listen for storage changes
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === "local" && Object.prototype.hasOwnProperty.call(changes, STORAGE_KEY)) {
     renderList(changes[STORAGE_KEY].newValue ?? []);

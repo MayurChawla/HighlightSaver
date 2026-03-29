@@ -3,16 +3,80 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Saved highlights</title>
+    <title>Highlight Saver</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
     <header class="popup-header">
-      <h1>Saved highlights</h1>
+      <div class="header-content">
+        <div class="header-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"/>
+            <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>
+          </svg>
+        </div>
+        <h1>Highlight Saver</h1>
+      </div>
+      <p class="header-subtitle">Your saved highlights</p>
     </header>
+    
     <main>
+      <div class="stats-bar" id="stats-bar">
+        <span id="highlight-count">0 highlights</span>
+        <button id="clear-all-btn" class="btn-clear-all" title="Clear all highlights">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+          </svg>
+          Clear All
+        </button>
+      </div>
+      
       <ul id="highlights-list" class="highlights-list" aria-live="polite"></ul>
     </main>
+
+    <!-- AI Summary Modal -->
+    <div id="summary-modal" class="modal hidden">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>AI Summary</h2>
+          <button class="modal-close" id="close-modal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18"/>
+              <path d="M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body" id="summary-content">
+          <div class="loading-spinner"></div>
+          <p>Generating summary...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- API Key Modal -->
+    <div id="apikey-modal" class="modal hidden">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>OpenAI API Key</h2>
+          <button class="modal-close" id="close-apikey-modal">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18"/>
+              <path d="M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-description">Enter your OpenAI API key to enable AI summaries. Your key is stored locally and never shared.</p>
+          <input type="password" id="apikey-input" placeholder="sk-..." class="apikey-input" />
+          <button id="save-apikey-btn" class="btn-primary">Save API Key</button>
+        </div>
+      </div>
+    </div>
+
     <script src="popup.js"></script>
   </body>
 </html>
