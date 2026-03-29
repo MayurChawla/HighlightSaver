@@ -75,17 +75,22 @@
       popup.style.top = `${top}px`;
     }
   
+    function hasMeaningfulSelection(selection) {
+      if (!selection || selection.isCollapsed) return false;
+      // Caret rects can have height > 0 but width 0; require real characters (not only whitespace)
+      return selection.toString().trim().length > 0;
+    }
+
     function tryShowPopupForSelection(selection) {
-      // window.getSelection().toString() — empty = no selection, non-empty = selected text
-      if (!selection || selection.toString().length === 0) {
+      if (!hasMeaningfulSelection(selection)) {
         hidePopup();
         return;
       }
-  
+
       if (selection.rangeCount > 0) {
         const range = selection.getRangeAt(0);
         const container = range.commonAncestorContainer;
-  
+
         if (SELECTION_ROOT.contains(container)) {
           let rect;
           try {
@@ -93,13 +98,14 @@
           } catch {
             rect = null;
           }
-          if (rect && (rect.width > 0 || rect.height > 0)) {
+          // Collapsed caret can still get a non-zero height; width stays 0 — require real span
+          if (rect && rect.width > 0 && rect.height > 0) {
             placePopup(rect);
             return;
           }
         }
       }
-  
+
       hidePopup();
     }
   
@@ -109,8 +115,7 @@
       selectionDebounce = setTimeout(() => {
         const selection = window.getSelection();
   
-        // Same idea as your snippets: non-empty string means there is a selection
-        if (selection && selection.toString().length > 0) {
+        if (hasMeaningfulSelection(selection)) {
           console.log("User has selected text:", selection.toString());
         } else {
           console.log("No text selected");
