@@ -72,6 +72,19 @@
         <div class="modal-body">
           <p class="modal-description">Enter your Google AI Studio Gemini API key to enable summaries. Create one at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>. Your key stays in this browser only.</p>
           <input type="password" id="apikey-input" placeholder="AIza…" class="apikey-input" autocomplete="off" />
+          <label class="apikey-model-label" for="gemini-model-input">Model id (for generateContent)</label>
+          <input
+            type="text"
+            id="gemini-model-input"
+            class="apikey-input"
+            list="gemini-models-datalist"
+            placeholder="e.g. gemini-2.0-flash"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <datalist id="gemini-models-datalist"></datalist>
+          <button type="button" id="list-models-btn" class="btn-secondary">List models</button>
+          <p id="models-list-status" class="models-list-status" aria-live="polite"></p>
           <button id="save-apikey-btn" class="btn-primary">Save API Key</button>
         </div>
       </div>

@@ -1,9 +1,13 @@
 const LIST_ID = "highlights-list";
 const STORAGE_KEY = "highlights";
 const APIKEY_KEY = "gemini_api_key";
+const MODEL_STORAGE_KEY = "gemini_model_id";
 
-/** Gemini model id (see https://ai.google.dev/gemini-api/docs/models ) */
-const GEMINI_MODEL = "gemini-3.0-flash";
+/** Used until you pick a model from “List models” (must match ListModels for your key). */
+const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+
+const GEMINI_LIST_MODELS_BASE =
+  "https://generativelanguage.googleapis.com/v1beta/models";
 
 // Format timestamp to readable date
 function formatTime(ts) {
@@ -206,9 +210,69 @@ function saveApiKey(key) {
   chrome.storage.local.set({ [APIKEY_KEY]: key });
 }
 
+function saveGeminiModelId(modelId) {
+  chrome.storage.local.set({ [MODEL_STORAGE_KEY]: modelId });
+}
+
+function getGeminiModelId() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get({ [MODEL_STORAGE_KEY]: DEFAULT_GEMINI_MODEL }, (data) => {
+      const id = (data[MODEL_STORAGE_KEY] || DEFAULT_GEMINI_MODEL).trim();
+      resolve(id || DEFAULT_GEMINI_MODEL);
+    });
+  });
+}
+
+/** Strip `models/` prefix from API `name` field. */
+function modelResourceToId(resourceName) {
+  return String(resourceName || "").replace(/^models\//, "");
+}
+
+/**
+ * GET https://generativelanguage.googleapis.com/v1beta/models (paginated).
+ */
+async function fetchAllGeminiModels(apiKey) {
+  const collected = [];
+  let pageToken = null;
+  do {
+    const params = new URLSearchParams({
+      key: apiKey,
+      pageSize: "100",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const url = `${GEMINI_LIST_MODELS_BASE}?${params.toString()}`;
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error?.message || "ListModels request failed");
+    }
+    collected.push(...(data.models || []));
+    pageToken = data.nextPageToken || null;
+  } while (pageToken);
+  return collected;
+}
+
+/** Models that declare `generateContent` in supportedGenerationMethods. */
+async function listGeminiModelsForGenerateContent(apiKey) {
+  const all = await fetchAllGeminiModels(apiKey);
+  return all.filter((m) =>
+    (m.supportedGenerationMethods || []).includes("generateContent")
+  );
+}
+
 // Show API key modal
 function showApiKeyModal() {
   document.getElementById("apikey-modal").classList.remove("hidden");
+  chrome.storage.local.get(
+    { [APIKEY_KEY]: "", [MODEL_STORAGE_KEY]: DEFAULT_GEMINI_MODEL },
+    (data) => {
+      document.getElementById("apikey-input").value = data[APIKEY_KEY] || "";
+      document.getElementById("gemini-model-input").value =
+        data[MODEL_STORAGE_KEY] || DEFAULT_GEMINI_MODEL;
+      const status = document.getElementById("models-list-status");
+      if (status) status.textContent = "";
+    }
+  );
 }
 
 // Hide API key modal
@@ -259,8 +323,9 @@ async function summarizeHighlight(text, btn) {
 
   showSummaryModal();
 
+  const modelId = await getGeminiModelId();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    GEMINI_MODEL
+    modelId
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   try {
@@ -291,7 +356,11 @@ async function summarizeHighlight(text, btn) {
     const data = await response.json();
 
     if (!response.ok) {
-      const msg = data.error?.message || "API request failed";
+      let msg = data.error?.message || "API request failed";
+      if (/not found|ListModels/i.test(msg)) {
+        msg +=
+          " Open the API key dialog, click “List models”, and choose a model id that supports generateContent.";
+      }
       throw new Error(msg);
     }
 
@@ -358,12 +427,40 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   });
 
-  // Save API key
+  // Save API key + model id
   document.getElementById("save-apikey-btn").onclick = () => {
     const key = document.getElementById("apikey-input").value.trim();
+    const model =
+      document.getElementById("gemini-model-input").value.trim() ||
+      DEFAULT_GEMINI_MODEL;
     if (key) {
       saveApiKey(key);
+      saveGeminiModelId(model);
       hideApiKeyModal();
+    }
+  };
+
+  document.getElementById("list-models-btn").onclick = async () => {
+    const key = document.getElementById("apikey-input").value.trim();
+    const status = document.getElementById("models-list-status");
+    const datalist = document.getElementById("gemini-models-datalist");
+    if (!key) {
+      status.textContent = "Enter your API key first, then list models.";
+      return;
+    }
+    status.textContent = "Calling ListModels…";
+    datalist.innerHTML = "";
+    try {
+      const models = await listGeminiModelsForGenerateContent(key);
+      datalist.innerHTML = models
+        .map((m) => {
+          const id = modelResourceToId(m.name);
+          return `<option value="${escapeHtml(id)}"></option>`;
+        })
+        .join("");
+      status.textContent = `${models.length} model(s) support generateContent — use suggestions or type an id, then Save.`;
+    } catch (e) {
+      status.textContent = e.message || "ListModels failed.";
     }
   };
 });

@@ -353,6 +353,10 @@ main::-webkit-scrollbar-thumb:hover {
   overflow-y: auto;
 }
 
+#apikey-modal .modal-body {
+  max-height: 420px;
+}
+
 .modal-body p {
   margin: 0;
   line-height: 1.6;
@@ -397,6 +401,40 @@ main::-webkit-scrollbar-thumb:hover {
   outline: none;
   border-color: #667eea;
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.apikey-model-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4a5568;
+  margin-bottom: 6px;
+}
+
+.models-list-status {
+  font-size: 11px;
+  color: #64748b;
+  margin: 0 0 12px;
+  line-height: 1.4;
+  min-height: 1.2em;
+}
+
+.btn-secondary {
+  width: 100%;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #4c51bf;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-bottom: 8px;
+  transition: background 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: #e0e7ff;
 }
 
 .btn-primary {
